@@ -5,10 +5,23 @@
         <div class="card-header">
           <span>提交列表</span>
           <div>
-            <el-button type="warning" @click="handleExport">
-              <el-icon><Download /></el-icon>
-              导出成绩
-            </el-button>
+            <el-dropdown @command="handleExportCommand" trigger="click">
+              <el-button type="warning">
+                <el-icon><Download /></el-icon>
+                导出成绩
+                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="selected" :disabled="selectedSubmissions.length === 0">
+                    导出已选择 ({{ selectedSubmissions.length }}条)
+                  </el-dropdown-item>
+                  <el-dropdown-item command="all" :disabled="submissionList.length === 0">
+                    导出全部 ({{ submissionList.length }}条)
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
         </div>
       </template>
@@ -46,7 +59,13 @@
         </el-form-item>
       </el-form>
       
-      <el-table :data="submissionList" v-loading="loading" style="width: 100%">
+      <el-table 
+        :data="submissionList" 
+        v-loading="loading" 
+        style="width: 100%"
+        @selection-change="handleSelectionChange"
+      >
+        <el-table-column type="selection" width="50" align="center" />
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="studentNo" label="学号" width="150" />
         <el-table-column prop="studentName" label="学生姓名" width="100" />
@@ -143,8 +162,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { mockGetSubmissions, mockGetHomeworks, mockReturnSubmission, mockGetHomeworkById } from '@/utils/mockData'
 import type { Submission, Homework } from '@/types'
 import * as XLSX from 'xlsx'
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
 
 const router = useRouter()
 
@@ -158,6 +175,7 @@ const total = ref(0)
 const submissionList = ref<Submission[]>([])
 const homeworkList = ref<Homework[]>([])
 const currentSubmission = ref<Submission | null>(null)
+const selectedSubmissions = ref<Submission[]>([])
 
 const searchForm = reactive({
   homeworkId: undefined as number | undefined,
@@ -248,6 +266,10 @@ const handleReturn = (row: Submission) => {
   returnDialogVisible.value = true
 }
 
+const handleSelectionChange = (selection: Submission[]) => {
+  selectedSubmissions.value = selection
+}
+
 const confirmReturn = async () => {
   if (!currentSubmission.value) return
   
@@ -269,10 +291,23 @@ const confirmReturn = async () => {
   }
 }
 
-const handleExport = async () => {
-  let exportData = submissionList.value
+const handleExportCommand = (command: string) => {
+  if (command === 'selected') {
+    handleExport(selectedSubmissions.value)
+  } else {
+    handleExport(submissionList.value)
+  }
+}
+
+const handleExport = async (exportData: Submission[]) => {
+  if (exportData.length === 0) {
+    ElMessage.warning('没有可导出的数据')
+    return
+  }
+
+  const uniqueHomeworkIds = [...new Set(exportData.map(s => s.homeworkId))]
   
-  if (searchForm.homeworkId) {
+  if (uniqueHomeworkIds.length === 1 && searchForm.homeworkId) {
     const homeworkResult = await mockGetHomeworkById(searchForm.homeworkId)
     if (homeworkResult.code === 200) {
       const homework = homeworkResult.data
@@ -293,45 +328,27 @@ const handleExport = async () => {
       XLSX.utils.book_append_sheet(workbook, worksheet, '成绩列表')
       XLSX.writeFile(workbook, `成绩列表_${homework.title}_${new Date().toLocaleDateString()}.xlsx`)
       
-      exportPDF(homework, exportData)
-      
-      ElMessage.success('导出成功')
+      ElMessage.success(`成功导出 ${exportData.length} 条数据`)
+      return
     }
-  } else {
-    ElMessage.warning('请先选择作业')
   }
-}
-
-const exportPDF = (homework: Homework, submissions: Submission[]) => {
-  const doc = new jsPDF()
   
-  doc.setFontSize(20)
-  doc.text('作业成绩报告', 105, 20, { align: 'center' })
+  const excelData = exportData.map(item => ({
+    '学号': item.studentNo || '',
+    '姓名': item.studentName || '',
+    '作业': item.homeworkTitle || '',
+    '得分': item.status === 'graded' ? item.totalScore + '分' : '未批改',
+    '状态': getStatusText(item.status),
+    '提交时间': item.submitTime,
+    '评语': item.comment || ''
+  }))
   
-  doc.setFontSize(12)
-  doc.text(`作业名称: ${homework.title}`, 14, 35)
-  doc.text(`班级: ${homework.className || ''}`, 14, 42)
-  doc.text(`总分: ${homework.totalScore}分`, 14, 49)
-  doc.text(`导出时间: ${new Date().toLocaleString()}`, 14, 56)
+  const worksheet = XLSX.utils.json_to_sheet(excelData)
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, worksheet, '成绩列表')
+  XLSX.writeFile(workbook, `成绩列表_${new Date().toLocaleDateString()}.xlsx`)
   
-  const tableData = submissions.map((item, index) => [
-    index + 1,
-    item.studentNo || '',
-    item.studentName || '',
-    item.status === 'graded' ? item.totalScore : '未批改',
-    getStatusText(item.status),
-    item.comment || ''
-  ])
-  
-  autoTable(doc, {
-    head: [['序号', '学号', '姓名', '得分', '状态', '评语']],
-    body: tableData,
-    startY: 65,
-    styles: { fontSize: 9 },
-    headStyles: { fillColor: [64, 158, 255] }
-  })
-  
-  doc.save(`成绩报告_${homework.title}_${new Date().toLocaleDateString()}.pdf`)
+  ElMessage.success(`成功导出 ${exportData.length} 条数据`)
 }
 
 onMounted(() => {

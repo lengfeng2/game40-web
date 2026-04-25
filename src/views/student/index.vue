@@ -307,17 +307,66 @@ const handleSubmit = async () => {
 }
 
 const handleImport = (file: UploadFile) => {
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    const data = e.target?.result
-    const workbook = XLSX.read(data, { type: 'binary' })
-    const firstSheetName = workbook.SheetNames[0]
-    const worksheet = workbook.Sheets[firstSheetName]
-    const jsonData = XLSX.utils.sheet_to_json(worksheet)
-    ElMessage.success(`成功读取 ${jsonData.length} 条数据`)
-    console.log('导入数据:', jsonData)
+  const fileName = file.name || ''
+  const validExtensions = ['.xlsx', '.xls']
+  const isValid = validExtensions.some(ext => fileName.toLowerCase().endsWith(ext))
+  
+  if (!isValid) {
+    ElMessage.error('文件格式错误，请上传 .xlsx 或 .xls 格式的文件')
+    return
   }
-  reader.readAsBinaryString(file.raw as Blob)
+
+  if (!file.raw) {
+    ElMessage.error('文件读取失败，请重试')
+    return
+  }
+
+  const reader = new FileReader()
+  
+  reader.onload = (e) => {
+    try {
+      const data = e.target?.result
+      const workbook = XLSX.read(data, { type: 'binary' })
+      
+      if (workbook.SheetNames.length === 0) {
+        ElMessage.error('Excel文件中没有工作表')
+        return
+      }
+      
+      const firstSheetName = workbook.SheetNames[0]
+      const worksheet = workbook.Sheets[firstSheetName]
+      const jsonData = XLSX.utils.sheet_to_json(worksheet) as Record<string, any>[]
+      
+      if (jsonData.length === 0) {
+        ElMessage.warning('Excel文件中没有有效数据')
+        return
+      }
+      
+      const requiredColumns = ['学号', '姓名', '班级']
+      const firstRow = jsonData[0]
+      const missingColumns = requiredColumns.filter(col => !(col in firstRow))
+      
+      if (missingColumns.length > 0) {
+        ElMessage.error(`Excel文件缺少必要的列：${missingColumns.join('、')}\n请确保包含：学号、姓名、班级 列`)
+        return
+      }
+      
+      ElMessage.success(`成功读取 ${jsonData.length} 条学生数据`)
+      
+      loadStudentList()
+      
+      console.log('导入数据:', jsonData)
+    } catch (error) {
+      console.error('Excel解析错误:', error)
+      ElMessage.error('文件解析失败，请检查文件格式是否正确')
+    }
+  }
+  
+  reader.onerror = () => {
+    ElMessage.error('文件读取失败，请重试')
+  }
+  
+  reader.readAsBinaryString(file.raw)
 }
 
 const handleExport = () => {

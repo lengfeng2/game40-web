@@ -35,21 +35,19 @@ const routes: RouteRecordRaw[] = [
         path: 'homework',
         name: 'HomeworkManagement',
         component: () => import('@/views/homework/index.vue'),
-        meta: { title: '作业管理', icon: 'Document', roles: ['teacher', 'admin'] },
-        children: [
-          {
-            path: 'create',
-            name: 'CreateHomework',
-            component: () => import('@/views/homework/create.vue'),
-            meta: { title: '创建作业', hidden: true, roles: ['teacher', 'admin'] }
-          },
-          {
-            path: 'edit/:id',
-            name: 'EditHomework',
-            component: () => import('@/views/homework/edit.vue'),
-            meta: { title: '编辑作业', hidden: true, roles: ['teacher', 'admin'] }
-          }
-        ]
+        meta: { title: '作业管理', icon: 'Document', roles: ['teacher', 'admin'] }
+      },
+      {
+        path: 'homework/create',
+        name: 'CreateHomework',
+        component: () => import('@/views/homework/create.vue'),
+        meta: { title: '创建作业', hidden: true, roles: ['teacher', 'admin'] }
+      },
+      {
+        path: 'homework/edit/:id',
+        name: 'EditHomework',
+        component: () => import('@/views/homework/edit.vue'),
+        meta: { title: '编辑作业', hidden: true, roles: ['teacher', 'admin'] }
       },
       {
         path: 'submission',

@@ -230,12 +230,11 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
+import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { mockGetStatistics, mockGetHomeworks, mockGetAllClasses } from '@/utils/mockData'
 import type { Statistics, Homework, Class } from '@/types'
 import * as XLSX from 'xlsx'
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
 
 const gradeChartRef = ref<HTMLElement>()
 const submissionChartRef = ref<HTMLElement>()
@@ -510,42 +509,7 @@ const handleExport = () => {
   XLSX.utils.book_append_sheet(workbook, worksheet, '成绩统计')
   XLSX.writeFile(workbook, `成绩分析报告_${new Date().toLocaleDateString()}.xlsx`)
 
-  exportPDF()
-
   ElMessage.success('导出成功')
-}
-
-const exportPDF = () => {
-  const doc = new jsPDF()
-
-  doc.setFontSize(20)
-  doc.text('成绩分析报告', 105, 20, { align: 'center' })
-
-  doc.setFontSize(12)
-  doc.text(`生成时间: ${new Date().toLocaleString()}`, 14, 35)
-  doc.text(`作业总数: ${statistics.value.totalHomework}`, 14, 42)
-  doc.text(`提交总数: ${statistics.value.totalSubmissions}`, 14, 49)
-  doc.text(`平均分: ${statistics.value.averageScore}`, 14, 56)
-  doc.text(`提交率: ${statistics.value.submissionRate}%`, 14, 63)
-
-  const tableData = classStatistics.value.map((item, index) => [
-    index + 1,
-    item.className,
-    item.averageScore,
-    item.submissionRate + '%',
-    item.excellentRate + '%',
-    item.passRate + '%'
-  ])
-
-  autoTable(doc, {
-    head: [['序号', '班级', '平均分', '提交率', '优秀率', '及格率']],
-    body: tableData,
-    startY: 70,
-    styles: { fontSize: 9 },
-    headStyles: { fillColor: [64, 158, 255] }
-  })
-
-  doc.save(`成绩分析报告_${new Date().toLocaleDateString()}.pdf`)
 }
 
 onMounted(() => {
