@@ -293,8 +293,12 @@ const confirmReturn = async () => {
 
 const handleExportCommand = (command: string) => {
   if (command === 'selected') {
+    if (selectedSubmissions.value.length === 0) {
+      ElMessage.warning('请先选择要导出的数据')
+      return
+    }
     handleExport(selectedSubmissions.value)
-  } else {
+  } else if (command === 'all') {
     handleExport(submissionList.value)
   }
 }

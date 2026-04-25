@@ -291,6 +291,96 @@ export async function mockDeleteStudent(id: number): Promise<ApiResponse<null>> 
   return { code: 404, message: '学生不存在', data: null }
 }
 
+export interface ImportStudentData {
+  学号: string
+  姓名: string
+  班级: string
+  性别?: string
+  邮箱?: string
+  手机号?: string
+}
+
+export interface ImportResult {
+  success: number
+  updated: number
+  failed: number
+  errors: string[]
+}
+
+export async function mockImportStudents(importData: ImportStudentData[]): Promise<ApiResponse<ImportResult>> {
+  await delay()
+  
+  const result: ImportResult = {
+    success: 0,
+    updated: 0,
+    failed: 0,
+    errors: []
+  }
+  
+  for (let i = 0; i < importData.length; i++) {
+    const row = importData[i]
+    const rowNum = i + 2
+    
+    if (!row.学号 || !row.姓名 || !row.班级) {
+      result.failed++
+      result.errors.push(`第${rowNum}行：学号、姓名、班级为必填项`)
+      continue
+    }
+    
+    let targetClass = mockClasses.find(c => c.name === row.班级)
+    if (!targetClass) {
+      result.failed++
+      result.errors.push(`第${rowNum}行：班级「${row.班级}」不存在`)
+      continue
+    }
+    
+    let gender: 'male' | 'female' = 'male'
+    if (row.性别 === '女' || row.性别 === 'female') {
+      gender = 'female'
+    }
+    
+    const existingStudent = mockStudents.find(s => s.studentNo === row.学号)
+    
+    if (existingStudent) {
+      const oldClass = mockClasses.find(c => c.id === existingStudent.classId)
+      if (oldClass && oldClass.id !== targetClass.id) {
+        oldClass.studentCount--
+      }
+      
+      existingStudent.name = row.姓名
+      existingStudent.gender = gender
+      existingStudent.classId = targetClass.id
+      existingStudent.className = targetClass.name
+      existingStudent.email = row.邮箱 || existingStudent.email
+      existingStudent.phone = row.手机号 || existingStudent.phone
+      
+      if (oldClass?.id !== targetClass.id) {
+        targetClass.studentCount++
+      }
+      
+      result.updated++
+    } else {
+      const newStudent: Student = {
+        id: mockStudents.length + 1,
+        studentNo: row.学号,
+        name: row.姓名,
+        gender,
+        classId: targetClass.id,
+        className: targetClass.name,
+        email: row.邮箱,
+        phone: row.手机号,
+        createTime: dayjs().format('YYYY-MM-DD HH:mm:ss')
+      }
+      
+      mockStudents.push(newStudent)
+      targetClass.studentCount++
+      result.success++
+    }
+  }
+  
+  return { code: 200, message: '导入完成', data: result }
+}
+
 export async function mockGetHomeworks(page: number = 1, pageSize: number = 10, classId?: number, status?: string): Promise<ApiResponse<PageResult<Homework>>> {
   await delay()
   let filtered = mockHomeworks

@@ -161,10 +161,23 @@
             <template #header>
               <div class="card-header">
                 <span>班级详细统计</span>
-                <el-button type="primary" @click="handleExport">
-                  <el-icon><Download /></el-icon>
-                  导出报告
-                </el-button>
+                <el-dropdown @command="handleExportCommand" trigger="click">
+                  <el-button type="primary">
+                    <el-icon><Download /></el-icon>
+                    导出报告
+                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="excel">
+                        导出 Excel（推荐，中文支持完善）
+                      </el-dropdown-item>
+                      <el-dropdown-item command="pdf">
+                        导出 PDF（中文可能显示为乱码）
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </template>
             <el-table :data="classStatistics" style="width: 100%" border>
@@ -235,6 +248,8 @@ import * as echarts from 'echarts'
 import { mockGetStatistics, mockGetHomeworks, mockGetAllClasses } from '@/utils/mockData'
 import type { Statistics, Homework, Class } from '@/types'
 import * as XLSX from 'xlsx'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 
 const gradeChartRef = ref<HTMLElement>()
 const submissionChartRef = ref<HTMLElement>()
@@ -495,7 +510,15 @@ const initClassChart = () => {
   window.addEventListener('resize', () => chart.resize())
 }
 
-const handleExport = () => {
+const handleExportCommand = (command: string) => {
+  if (command === 'excel') {
+    exportExcel()
+  } else if (command === 'pdf') {
+    exportPDF()
+  }
+}
+
+const exportExcel = () => {
   const excelData = classStatistics.value.map(item => ({
     '班级': item.className,
     '平均分': item.averageScore,
@@ -510,6 +533,41 @@ const handleExport = () => {
   XLSX.writeFile(workbook, `成绩分析报告_${new Date().toLocaleDateString()}.xlsx`)
 
   ElMessage.success('导出成功')
+}
+
+const exportPDF = () => {
+  const doc = new jsPDF()
+  
+  doc.setFontSize(20)
+  doc.text('Score Analysis Report', 105, 20, { align: 'center' })
+  
+  doc.setFontSize(12)
+  doc.text(`Export Time: ${new Date().toLocaleString()}`, 14, 35)
+  doc.text(`Total Homework: ${statistics.value.totalHomework}`, 14, 42)
+  doc.text(`Total Submissions: ${statistics.value.totalSubmissions}`, 14, 49)
+  doc.text(`Average Score: ${statistics.value.averageScore}`, 14, 56)
+  doc.text(`Submission Rate: ${statistics.value.submissionRate}%`, 14, 63)
+  
+  const tableData = classStatistics.value.map((item, index) => [
+    index + 1,
+    item.className,
+    item.averageScore,
+    item.submissionRate + '%',
+    item.excellentRate + '%',
+    item.passRate + '%'
+  ])
+  
+  autoTable(doc, {
+    head: [['No.', 'Class', 'Average Score', 'Submission Rate', 'Excellent Rate', 'Pass Rate']],
+    body: tableData,
+    startY: 70,
+    styles: { fontSize: 9 },
+    headStyles: { fillColor: [64, 158, 255] }
+  })
+  
+  doc.save(`Score_Report_${new Date().toLocaleDateString()}.pdf`)
+  
+  ElMessage.warning('PDF导出成功！注意：由于字体限制，中文内容可能显示为乱码或方框。建议使用Excel导出以获得更好的中文支持。')
 }
 
 onMounted(() => {

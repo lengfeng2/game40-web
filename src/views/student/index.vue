@@ -141,7 +141,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus'
-import { mockGetStudents, mockGetAllClasses, mockCreateStudent, mockUpdateStudent, mockDeleteStudent } from '@/utils/mockData'
+import { mockGetStudents, mockGetAllClasses, mockCreateStudent, mockUpdateStudent, mockDeleteStudent, mockImportStudents, type ImportStudentData, type ImportResult } from '@/utils/mockData'
 import type { Student, Class } from '@/types'
 import * as XLSX from 'xlsx'
 
@@ -298,6 +298,7 @@ const handleSubmit = async () => {
       if (result.code === 200) {
         ElMessage.success(isEdit.value ? '编辑成功' : '创建成功')
         dialogVisible.value = false
+        currentPage.value = 1
         loadStudentList()
       } else {
         ElMessage.error(result.message)
@@ -306,7 +307,9 @@ const handleSubmit = async () => {
   })
 }
 
-const handleImport = (file: UploadFile) => {
+const importing = ref(false)
+
+const handleImport = async (file: UploadFile) => {
   const fileName = file.name || ''
   const validExtensions = ['.xlsx', '.xls']
   const isValid = validExtensions.some(ext => fileName.toLowerCase().endsWith(ext))
@@ -323,46 +326,79 @@ const handleImport = (file: UploadFile) => {
 
   const reader = new FileReader()
   
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
+      importing.value = true
+      
       const data = e.target?.result
       const workbook = XLSX.read(data, { type: 'binary' })
       
       if (workbook.SheetNames.length === 0) {
         ElMessage.error('Excel文件中没有工作表')
+        importing.value = false
         return
       }
       
       const firstSheetName = workbook.SheetNames[0]
       const worksheet = workbook.Sheets[firstSheetName]
-      const jsonData = XLSX.utils.sheet_to_json(worksheet) as Record<string, any>[]
+      const jsonData = XLSX.utils.sheet_to_json(worksheet) as ImportStudentData[]
       
       if (jsonData.length === 0) {
         ElMessage.warning('Excel文件中没有有效数据')
+        importing.value = false
         return
       }
       
       const requiredColumns = ['学号', '姓名', '班级']
       const firstRow = jsonData[0]
-      const missingColumns = requiredColumns.filter(col => !(col in firstRow))
+      const firstRowObj = firstRow as Record<string, any>
+      const missingColumns = requiredColumns.filter(col => !(col in firstRowObj))
       
       if (missingColumns.length > 0) {
         ElMessage.error(`Excel文件缺少必要的列：${missingColumns.join('、')}\n请确保包含：学号、姓名、班级 列`)
+        importing.value = false
         return
       }
       
-      ElMessage.success(`成功读取 ${jsonData.length} 条学生数据`)
+      const result = await mockImportStudents(jsonData)
       
-      loadStudentList()
+      importing.value = false
       
-      console.log('导入数据:', jsonData)
+      if (result.code === 200) {
+        const importResult = result.data
+        let message = `导入完成！\n新增：${importResult.success} 条\n更新：${importResult.updated} 条`
+        
+        if (importResult.failed > 0) {
+          message += `\n失败：${importResult.failed} 条`
+          ElMessage.warning({
+            message: message,
+            dangerouslyUseHTMLString: false,
+            duration: 5000
+          })
+          
+          if (importResult.errors.length > 0) {
+            console.error('导入错误:', importResult.errors)
+          }
+        } else {
+          ElMessage.success(message)
+        }
+        
+        currentPage.value = 1
+        loadStudentList()
+      } else {
+        ElMessage.error(result.message)
+      }
+      
+      console.log('导入结果:', result.data)
     } catch (error) {
+      importing.value = false
       console.error('Excel解析错误:', error)
       ElMessage.error('文件解析失败，请检查文件格式是否正确')
     }
   }
   
   reader.onerror = () => {
+    importing.value = false
     ElMessage.error('文件读取失败，请重试')
   }
   
